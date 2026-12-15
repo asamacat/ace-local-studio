@@ -1,0 +1,12 @@
+{
+  "engine_url": "http://127.0.0.1:23765",
+  "ui_host": "127.0.0.1",
+  "ui_port": 23766,
+  "voices_root": "./voices",
+  "models_dir": "./models",
+  "songs_dir": "./songs",
+  "vc_outputs_dir": "./vc_outputs",
+  "example_languages": ["ja", "en", "instrumental"],
+  "engine_env": {},
+  "seedvc_env": {}
+}

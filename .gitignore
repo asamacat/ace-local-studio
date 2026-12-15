@@ -1,0 +1,23 @@
+# Local config & user data
+config.json
+.venv/
+seedvc/.venv/
+seedvc/repo/
+sheetsage2/
+repo/
+bin/
+dl/
+models/
+songs/
+voices/
+vc_outputs/
+.edge_app_profile/
+
+# Logs & caches
+*.log
+*.bak
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+SAVE_NOTES.md

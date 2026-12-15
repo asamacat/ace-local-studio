@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>ACE Studio — Local Audio Workbench</title>
+<style>
+  :root {
+    --bg: #ecebe6;
+    --surface: #f7f6f2;
+    --surface-2: #e3e1da;
+    --input-bg: #ffffff;
+    --ink: #181817;
+    --muted: #6b6962;
+    --line: #cbc8be;
+    --accent: #d94f1e;
+    --accent-ink: #ffffff;
+    --ok: #267d4e;
+    --warn: #c27803;
+    --err: #b83227;
+    --dock-bg: #181817;
+    --dock-ink: #f5f4ef;
+    --dock-muted: #a5a39c;
+    --dock-line: #343330;
+  }
+  [data-theme="dark"] {
+    --bg: #121214;
+    --surface: #18181b;
+    --surface-2: #222227;
+    --input-bg: #111113;
+    --ink: #ececef;
+    --muted: #8b8b94;
+    --line: #2c2c32;
+    --accent: #e08b36;
+    --accent-ink: #121214;
+    --ok: #3fb97a;
+    --warn: #e0a036;
+    --err: #e05252;
+    --dock-bg: #0c0c0e;
+    --dock-ink: #ececef;
+    --dock-muted: #8b8b94;
+    --dock-line: #26262b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Yu Gothic UI", "Hiragino Sans", "Segoe UI", system-ui, sans-serif;
+    font-size: 13px;
+    line-height: 1.5;
+    padding-bottom: 72px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono { font-family: "Consolas", "Cascadia Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+  .shell {
+    display: grid;
+    grid-template-columns: 268px 1fr;
+    min-height: calc(100vh - 64px);
+  }
+  aside {
+    background: var(--surface);
+    border-right: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    padding: 16px;
+    position: sticky;
+    top: 0;
+    height: calc(100vh - 64px);
+    overflow-y: auto;
+  }
+  .brand { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 2px; }
+  .brand-name { font-weight: 800; letter-spacing: 0.1em; font-size: 13px; }
+  .brand-sub { font-size: 10px; color: var(--muted); margin-bottom: 14px; }
+  .status-pill {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 7px 9px; border: 1px solid var(--line); border-radius: 3px;
+    background: var(--bg); margin-bottom: 10px;
+  }
+  .led { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+  .led.ready { background: var(--ok); }
+  .led.warming { background: var(--warn); }
+  .led.stopped { background: var(--err); }
+  .side-controls { display: flex; gap: 6px; margin-bottom: 14px; }
+  .side-label {
+    font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: var(--muted);
+    margin: 10px 0 6px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .side-list { display: flex; flex-direction: column; gap: 6px; flex: 1; overflow-y: auto; }
+  .track-row {
+    padding: 8px 10px; border: 1px solid var(--line); background: var(--input-bg);
+    border-radius: 3px; cursor: pointer; transition: border-color 0.12s;
+  }
+  .track-row:hover { border-color: var(--ink); }
+  .track-row.active { border-color: var(--accent); }
+  .track-row-title { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .track-row-meta { font-size: 10px; color: var(--muted); margin-top: 2px; display: flex; justify-content: space-between; }
+
+  /* Mobile top bar (hidden on desktop) */
+  .mobile-bar {
+    display: none;
+    align-items: center; justify-content: space-between;
+    padding: 10px 14px; background: var(--surface); border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; z-index: 20;
+  }
+
+  /* Main Workspace */
+  main { padding: 20px 28px; max-width: 960px; width: 100%; }
+  .mode-bar {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+    gap: 10px; padding-bottom: 14px; margin-bottom: 18px; border-bottom: 1px solid var(--line);
+  }
+  .mode-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+  .mode-pill {
+    border: 1px solid var(--line); background: var(--surface); color: var(--muted);
+    padding: 6px 12px; border-radius: 3px; font-size: 12px; font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .mode-pill.active { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 4px;
+    padding: 16px 18px; margin-bottom: 14px;
+  }
+  .card-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+    font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: var(--muted);
+    padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--line);
+    text-transform: uppercase;
+  }
+  label.fld {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 11px; font-weight: 600; color: var(--muted); margin: 12px 0 5px;
+  }
+  label.fld:first-child { margin-top: 0; }
+  textarea, input[type="text"], input[type="number"], select {
+    width: 100%; background: var(--input-bg); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 3px;
+    padding: 8px 10px; font-size: 13px; font-family: inherit;
+  }
+  textarea:focus, input:focus, select:focus { outline: 1px solid var(--accent); border-color: var(--accent); }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+  .chip {
+    border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+    padding: 4px 9px; font-size: 11px; border-radius: 2px; cursor: pointer;
+  }
+  .chip:hover { border-color: var(--ink); }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .btn {
+    border: 1px solid var(--line); background: var(--surface-2); color: var(--ink);
+    padding: 6px 11px; font-size: 12px; font-weight: 600; border-radius: 3px; cursor: pointer;
+    text-decoration: none; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .btn:hover { border-color: var(--ink); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary {
+    width: 100%; padding: 11px 16px; border: none; border-radius: 3px;
+    background: var(--accent); color: var(--accent-ink);
+    font-size: 13px; font-weight: 700; letter-spacing: 0.05em; cursor: pointer;
+  }
+  .btn-primary:hover { filter: brightness(1.06); }
+  .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-danger { border-color: var(--err); color: var(--err); background: transparent; }
+  .btn-sm { padding: 4px 8px; font-size: 11px; }
+
+  .progress-box {
+    margin-top: 12px; padding: 10px 12px; background: var(--bg);
+    border: 1px solid var(--line); border-left: 3px solid var(--accent);
+    border-radius: 3px; font-size: 12px; display: none;
+  }
+  .progress-box.active { display: block; }
+  .check-row {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    margin: 10px 0 14px; font-size: 12px;
+  }
+  .check-row label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .lib-item {
+    border: 1px solid var(--line); background: var(--input-bg); border-radius: 3px;
+    padding: 12px; margin-bottom: 10px;
+  }
+  .lib-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .lib-title { font-weight: 700; font-size: 13px; word-break: break-word; }
+  .lib-acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  audio.inline-audio { width: 100%; height: 34px; margin-top: 8px; }
+
+  /* Persistent Bottom Player Dock */
+  .dock {
+    position: fixed; left: 0; right: 0; bottom: 0; height: 64px; z-index: 40;
+    background: var(--dock-bg); color: var(--dock-ink); border-top: 1px solid var(--dock-line);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 20px; gap: 16px;
+  }
+  .dock-info { min-width: 180px; max-width: 260px; }
+  .dock-title { font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dock-sub { font-size: 10px; color: var(--dock-muted); }
+  .dock-player { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .dock-player audio { width: 100%; height: 32px; }
+  .dock-acts { display: flex; gap: 6px; flex-shrink: 0; }
+  .dock-btn {
+    border: 1px solid var(--dock-line); background: transparent; color: var(--dock-ink);
+    padding: 5px 9px; font-size: 11px; border-radius: 3px; cursor: pointer; text-decoration: none;
+  }
+  .dock-btn:hover { border-color: var(--accent); }
+
+  /* Mobile Bottom Navigation */
+  .bottom-nav {
+    display: none;
+    position: fixed; left: 0; right: 0; bottom: 0; height: 56px; z-index: 50;
+    background: var(--surface); border-top: 1px solid var(--line);
+    grid-template-columns: repeat(4, 1fr);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .bnav-btn {
+    border: none; background: transparent; color: var(--muted);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2px; font-size: 10px; font-weight: 700; cursor: pointer;
+  }
+  .bnav-btn.active { color: var(--accent); }
+
+  @media (max-width: 820px) {
+    body { padding-bottom: 126px; }
+    .shell { grid-template-columns: 1fr; }
+    aside { display: none; }
+    .mobile-bar { display: flex; }
+    main { padding: 14px; }
+    .mode-bar { display: none; }
+    .grid-2 { grid-template-columns: 1fr; }
+    .dock { bottom: 56px; height: 58px; padding: 0 12px; gap: 8px; }
+    .dock-info { min-width: 100px; max-width: 130px; }
+    .dock-acts { display: none; }
+    .bottom-nav { display: grid; }
+  }
+</style>
+</head>
+<body>
+
+<div class="mobile-bar">
+  <span class="brand-name">ACE STUDIO</span>
+  <div style="display:flex; align-items:center; gap:8px;">
+    <span id="mLed" class="led"></span>
+    <span id="mStatus" class="mono" style="font-size:10px; color:var(--muted);">CHECK</span>
+    <button class="btn btn-sm" onclick="toggleTheme()">THEME</button>
+  </div>
+</div>
+
+<div class="shell">
+  <aside>
+    <div class="brand">
+      <span class="brand-name">ACE STUDIO</span>
+      <button class="btn btn-sm" onclick="toggleTheme()" title="ライト / ダーク切替">THEME</button>
+    </div>
+    <div class="brand-sub mono">LOCAL AUDIO WORKBENCH</div>
+
+    <div class="status-pill">
+      <div style="display:flex; align-items:center; gap:7px; min-width:0;">
+        <span id="statusLed" class="led"></span>
+        <span id="statusText" class="mono" style="font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">CHECKING</span>
+      </div>
+    </div>
+    <div class="side-controls">
+      <button class="btn btn-sm" style="flex:1;" onclick="controlEngine('start')">ACE起動</button>
+      <button class="btn btn-sm btn-danger" style="flex:1;" onclick="controlEngine('stop')">停止</button>
+      <button class="btn btn-sm" onclick="refreshAll()">更新</button>
+    </div>
+
+    <div class="side-label">
+      <span>TRACKS</span>
+      <span id="trackCount" class="mono">0</span>
+    </div>
+    <div id="sideTrackList" class="side-list">
+      <div class="mono" style="font-size:11px; color:var(--muted);">読み込み中...</div>
+    </div>
+  </aside>
+
+  <main>
+    <div class="mode-bar">
+      <div class="mode-pills">
+        <button id="pillCreate" class="mode-pill active" onclick="switchView('create')"><span class="mono">01</span>作曲 / CREATE</button>
+        <button id="pillCover" class="mode-pill" onclick="switchView('cover')"><span class="mono">02</span>カバー / COVER</button>
+        <button id="pillVoice" class="mode-pill" onclick="switchView('voice')"><span class="mono">03</span>声変換 / VOICE</button>
+        <button id="pillLibrary" class="mode-pill" onclick="switchView('library')"><span class="mono">04</span>ライブラリ / LIST</button>
+      </div>
+    </div>
+
+    <!-- ==================== 01: CREATE ==================== -->
+    <section id="viewCreate" class="view active">
+      <div class="card">
+        <div class="card-head">
+          <span>01 / Style &amp; Arrangement</span>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <select id="randLang" style="width:auto; padding:4px 6px; font-size:11px;">
+              <option value="all">日 / 英 / Inst</option>
+              <option value="ja">日本語のみ</option>
+              <option value="en">英語のみ</option>
+              <option value="instrumental">インストのみ</option>
+            </select>
+            <button class="btn btn-sm" type="button" onclick="pickRandomPrompt()">ランダム</button>
+            <button class="btn btn-sm" type="button" onclick="togglePromptLib()">プリセット集</button>
+          </div>
+        </div>
+
+        <div id="promptLibBox" style="display:none; margin-bottom:12px; padding:10px; background:var(--bg); border:1px solid var(--line); border-radius:3px;">
+          <div class="chips">
+            <button class="chip" type="button" onclick="filterLib('all')">すべて</button>
+            <button class="chip" type="button" onclick="filterLib('ja')">日本語</button>
+            <button class="chip" type="button" onclick="filterLib('en')">英語</button>
+            <button class="chip" type="button" onclick="filterLib('instrumental')">インスト</button>
+            <input id="libSearch" type="text" placeholder="ジャンル検索..." oninput="renderPromptLib()" style="flex:1; min-width:120px; padding:4px 8px; font-size:12px;">
+          </div>
+          <div id="promptLibList" style="max-height:200px; overflow-y:auto; display:flex; flex-direction:column; gap:5px;"></div>
+        </div>
+
+        <div class="chips">
+          <button class="chip" type="button" onclick="setPreset('jpop')">J-POP</button>
+          <button class="chip" type="button" onclick="setPreset('anisong')">アニソンロック</button>
+          <button class="chip" type="button" onclick="setPreset('ballad')">ピアノバラード</button>
+          <button class="chip" type="button" onclick="setPreset('rock')">インディーロック</button>
+          <button class="chip" type="button" onclick="setPreset('lofi')">Lo-Fi インスト</button>
+          <button class="chip" type="button" onclick="setPreset('jazz')">ジャズ</button>
+        </div>
+        <textarea id="caption" rows="3" placeholder="例: Bright J-pop, female vocal, acoustic guitar and piano, 124 bpm">Bright J-pop, clear Japanese female vocal, acoustic guitar and piano, 124 bpm, hopeful</textarea>
+
+        <label class="fld"><span>歌詞（空欄でインストゥルメンタル）</span><span class="mono">LYRICS</span></label>
+        <div class="chips">
+          <button class="chip" type="button" onclick="insertTag('[verse]\n')">[verse]</button>
+          <button class="chip" type="button" onclick="insertTag('[pre-chorus]\n')">[pre-chorus]</button>
+          <button class="chip" type="button" onclick="insertTag('[chorus]\n')">[chorus]</button>
+          <button class="chip" type="button" onclick="insertTag('[bridge]\n')">[bridge]</button>
+          <button class="chip" type="button" onclick="insertTag('[outro]\n')">[outro]</button>
+          <button class="chip" type="button" onclick="document.getElementById('lyrics').value=''">クリア</button>
+        </div>
+        <textarea id="lyrics" rows="7">[verse]
+朝の光が窓をそっと照らして
+新しい一日がゆっくり始まる
+
+[chorus]
+歩き出そう 空は青く澄んでる
+君と見る未来がきっと輝く</textarea>
+
+        <div class="grid-2" style="margin-top:12px;">
+          <div>
+            <label class="fld" style="margin-top:0;"><span>曲の長さ</span><span class="mono"><strong id="durVal">30</strong> sec</span></label>
+            <input id="duration" type="range" min="15" max="240" step="5" value="30" oninput="document.getElementById('durVal').textContent=this.value">
+          </div>
+          <div>
+            <label class="fld" style="margin-top:0;"><span>シード値</span><span class="mono">OPTIONAL</span></label>
+            <input id="seed" type="number" placeholder="空欄でランダム">
+          </div>
+        </div>
+
+        <div class="check-row">
+          <label><input id="abc" type="checkbox"> ABC楽譜も同時生成</label>
+          <label><input id="streaming" type="checkbox"> ストリーミング生成</label>
+        </div>
+
+        <button id="btnGen" class="btn-primary" onclick="startGeneration()">曲を生成する</button>
+        <div id="progressBox" class="progress-box">
+          <div id="progressTitle" style="font-weight:700;">処理中</div>
+          <div id="progressDetail" class="mono" style="margin-top:3px; font-size:11px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 02: COVER ==================== -->
+    <section id="viewCover" class="view">
+      <div class="card">
+        <div class="card-head">
+          <span>02 / Arrange Cover (SheetSage2)</span>
+          <span id="coverReadyBadge" class="mono" style="font-size:11px;">CHECKING</span>
+        </div>
+
+        <label class="fld"><span>カバー元の曲（ライブラリ）</span><span class="mono">SOURCE</span></label>
+        <select id="coverSongSelect" onchange="onCoverSongSelect()"><option value="">-- 選択 --</option></select>
+
+        <label class="fld"><span>または手元の音声ファイルをアップロード (.mp3 / .wav / .flac)</span><span class="mono">UPLOAD</span></label>
+        <input id="coverSongFile" type="file" accept=".mp3,.wav,.flac,.m4a,.ogg" onchange="uploadCoverSong()" style="font-size:12px;">
+        <div id="coverUploadedInfo" class="mono" style="font-size:11px; color:var(--muted); margin-top:4px;"></div>
+
+        <label class="fld"><span>新しいアレンジ・声質指定</span><span class="mono">STYLE</span></label>
+        <div class="chips">
+          <button class="chip" type="button" onclick="setCoverPreset('jazz')">ジャズトリオ</button>
+          <button class="chip" type="button" onclick="setCoverPreset('acoustic')">アコギ弾き語り</button>
+          <button class="chip" type="button" onclick="setCoverPreset('ballad')">ピアノバラード</button>
+          <button class="chip" type="button" onclick="setCoverPreset('rock')">ロックバンド</button>
+          <button class="chip" type="button" onclick="setCoverPreset('chiptune')">8bit チップチューン</button>
+          <button class="chip" type="button" onclick="setCoverPreset('bossanova')">ボサノバ</button>
+        </div>
+        <textarea id="coverCaption" rows="3">Late night jazz trio, upright bass, brushed drums, warm grand piano, clear expressive female vocal, intimate studio</textarea>
+
+        <label class="fld"><span>歌詞（空欄だとスキャットになります）</span><span class="mono">LYRICS</span></label>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
+          <input id="coverLyricsQuery" type="text" placeholder="曲名（空欄なら選択曲から自動検索）" style="flex:1; min-width:150px; padding:6px 8px; font-size:12px;">
+          <button class="btn btn-sm" type="button" onclick="fetchLyricsFromDB()">歌詞DB取得</button>
+          <button class="btn btn-sm" type="button" onclick="transcribeCoverLyrics()">音声文字起こし</button>
+          <button class="btn btn-sm" type="button" onclick="autoTagCoverLyrics()">タグ自動付与</button>
+        </div>
+        <div id="coverLyricsPickerWrap" style="display:none; margin-bottom:6px;">
+          <select id="coverLyricsPicker" onchange="onLyricsCandidateChange()" style="font-size:12px;"></select>
+        </div>
+        <div id="coverLyricsMsg" class="mono" style="font-size:11px; color:var(--muted); margin-bottom:4px;"></div>
+        <textarea id="coverLyrics" rows="7" placeholder="[verse] / [chorus] タグ付きの歌詞を入力、または上の「歌詞DB取得」を押してください"></textarea>
+
+        <div class="grid-2" style="margin-top:10px;">
+          <div>
+            <label class="fld" style="margin-top:0;"><span>シード値</span><span class="mono">OPTIONAL</span></label>
+            <input id="coverSeed" type="number" placeholder="空欄でランダム">
+          </div>
+          <div></div>
+        </div>
+
+        <button class="btn-primary" style="margin-top:14px;" onclick="startSimpleCover()">自動採譜してカバーを生成する</button>
+        <div id="coverProgressBox" class="progress-box">
+          <div id="coverProgressTitle" style="font-weight:700;">処理中</div>
+          <div id="coverProgressDetail" class="mono" style="margin-top:3px; font-size:11px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 03: VOICE CONVERSION ==================== -->
+    <section id="viewVoice" class="view">
+      <div class="card">
+        <div class="card-head">
+          <span>03 / Voice Conversion (Demucs &rarr; Seed-VC &rarr; Mix)</span>
+          <span class="mono" style="font-size:11px;">ZERO-SHOT</span>
+        </div>
+
+        <label class="fld"><span>変換元の曲（ライブラリ）</span><span class="mono">SOURCE</span></label>
+        <select id="vcSongSelect" onchange="onVcSongSelect()"><option value="">-- 選択 --</option></select>
+
+        <label class="fld"><span>または手元の音声ファイルをアップロード</span><span class="mono">UPLOAD</span></label>
+        <input id="vcSongFile" type="file" accept=".mp3,.wav,.flac,.m4a,.ogg" onchange="uploadVcSong()" style="font-size:12px;">
+        <div id="vcUploadedInfo" class="mono" style="font-size:11px; color:var(--muted); margin-top:4px;"></div>
+
+        <label class="fld"><span>変換先の声サンプル（5〜12秒のクリアな声推奨）</span><span class="mono">VOICE</span></label>
+        <div class="grid-2">
+          <select id="vcActorSelect" onchange="onActorChange()"><option value="">-- フォルダ選択 --</option></select>
+          <select id="vcSampleSelect" onchange="onSampleChange()"><option value="">-- サンプル選択 --</option></select>
+        </div>
+        <audio id="vcSamplePreview" class="inline-audio" controls preload="none" style="display:none;"></audio>
+
+        <div class="grid-2" style="margin-top:10px;">
+          <div>
+            <label class="fld" style="margin-top:0;"><span>拡散ステップ数</span><span class="mono" id="vcStepsVal">25</span></label>
+            <input id="vcSteps" type="range" min="15" max="50" step="5" value="25" oninput="document.getElementById('vcStepsVal').textContent=this.value">
+          </div>
+          <div>
+            <label class="fld" style="margin-top:0;"><span>ピッチシフト（半音）</span><span class="mono" id="vcShiftVal">0</span></label>
+            <input id="vcShift" type="range" min="-12" max="12" step="1" value="0" oninput="document.getElementById('vcShiftVal').textContent=this.value">
+          </div>
+        </div>
+        <div class="grid-2">
+          <div>
+            <label class="fld"><span>変換ボーカル音量 (dB)</span><span class="mono" id="vcVGainVal">1.0</span></label>
+            <input id="vcVGain" type="range" min="-6" max="8" step="0.5" value="1.0" oninput="document.getElementById('vcVGainVal').textContent=this.value">
+          </div>
+          <div>
+            <label class="fld"><span>伴奏音量 (dB)</span><span class="mono" id="vcIGainVal">0.0</span></label>
+            <input id="vcIGain" type="range" min="-6" max="6" step="0.5" value="0.0" oninput="document.getElementById('vcIGainVal').textContent=this.value">
+          </div>
+        </div>
+
+        <div class="check-row">
+          <label><input id="vcAutoF0" type="checkbox" checked> 声の高さを自動調整 (F0)</label>
+          <label><input id="vcStopEngine" type="checkbox" checked> 実行前に ACE を自動停止（省メモリ）</label>
+        </div>
+
+        <button class="btn-primary" onclick="startVoiceConversion()">分離 &rarr; 声変換 &rarr; 合体 を実行</button>
+        <div id="vcProgressBox" class="progress-box">
+          <div id="vcProgressTitle" style="font-weight:700;">処理中</div>
+          <div id="vcProgressDetail" class="mono" style="margin-top:3px; font-size:11px;"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span>Voice Conversion History</span>
+          <button class="btn btn-sm" onclick="loadVcJobs()">再読込</button>
+        </div>
+        <div id="vcJobList"><div class="mono" style="font-size:11px; color:var(--muted);">読み込み中...</div></div>
+      </div>
+    </section>
+
+    <!-- ==================== 04: LIBRARY (FULL / MOBILE) ==================== -->
+    <section id="viewLibrary" class="view">
+      <div class="card">
+        <div class="card-head">
+          <span>04 / Library &amp; Engine</span>
+          <div style="display:flex; gap:6px;">
+            <button class="btn btn-sm" onclick="controlEngine('start')">ACE起動</button>
+            <button class="btn btn-sm btn-danger" onclick="controlEngine('stop')">停止</button>
+            <button class="btn btn-sm" onclick="loadLibrary()">再読込</button>
+          </div>
+        </div>
+        <div id="fullLibraryList"><div class="mono" style="font-size:11px; color:var(--muted);">読み込み中...</div></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Persistent Bottom Audio Dock -->
+<div class="dock">
+  <div class="dock-info">
+    <div id="dockTitle" class="dock-title">未選択</div>
+    <div id="dockSub" class="dock-sub mono">SELECT A TRACK</div>
+  </div>
+  <div class="dock-player">
+    <audio id="dockAudio" controls preload="none"></audio>
+  </div>
+  <div class="dock-acts">
+    <button id="dockBtnCover" class="dock-btn" onclick="dockToCover()" style="display:none;">カバー</button>
+    <button id="dockBtnVc" class="dock-btn" onclick="dockToVc()" style="display:none;">声変換</button>
+    <a id="dockBtnDl" class="dock-btn mono" style="display:none;" download>FLAC</a>
+  </div>
+</div>
+
+<!-- Mobile Bottom Navigation -->
+<nav class="bottom-nav">
+  <button id="bnavCreate" class="bnav-btn active" onclick="switchView('create')"><span class="mono" style="font-size:12px;">01</span><span>作曲</span></button>
+  <button id="bnavCover" class="bnav-btn" onclick="switchView('cover')"><span class="mono" style="font-size:12px;">02</span><span>カバー</span></button>
+  <button id="bnavVoice" class="bnav-btn" onclick="switchView('voice')"><span class="mono" style="font-size:12px;">03</span><span>声変換</span></button>
+  <button id="bnavLibrary" class="bnav-btn" onclick="switchView('library')"><span class="mono" style="font-size:12px;">04</span><span>一覧</span></button>
+</nav>
+
+<script>
+const PRESETS = {
+  jpop: { caption: "Bright J-pop, clear Japanese female vocal, acoustic guitar, piano, upbeat drums, 124 bpm, hopeful", lyrics: "[verse]\n朝の光が窓をそっと照らして\n新しい一日がゆっくり始まる\n\n[chorus]\n歩き出そう 空は青く澄んでる\n君と見る未来がきっと輝く" },
+  anisong: { caption: "Energetic Japanese anime opening rock, powerful female vocal, fast electric guitars, driving bass, strings, 172 bpm", lyrics: "[verse]\n風を切って駆け抜けた 昨日の迷いを脱ぎ捨てて\n\n[chorus]\n届きそうな光へ 今すぐ手を伸ばそう\n何度転んでも 僕らの物語は終わらない" },
+  ballad: { caption: "Emotional Japanese piano ballad, gentle female vocal, solo piano and soft strings, 76 bpm, nostalgic", lyrics: "[verse]\n夕暮れの駅で 交わした言葉が\n今も胸の奥で 静かに揺れている\n\n[chorus]\nありがとうと 言えなかった日を\n優しい風が そっと包んでいく" },
+  rock: { caption: "Japanese indie emotional rock, expressive vocal, crunchy electric guitar, tight drums, 145 bpm, bittersweet", lyrics: "[verse]\n雨上がりのアスファルト 滲んだ街灯を見上げて\n\n[chorus]\n叫びたい気持ちを ギターに乗せて鳴らすよ" },
+  lofi: { caption: "Lo-fi hip hop instrumental, warm Rhodes electric piano, vinyl crackle, soft boom bap drums, 82 bpm, no vocals", lyrics: "" },
+  jazz: { caption: "Late night Tokyo jazz quartet instrumental, smooth saxophone, upright bass, brushed drums, grand piano, 95 bpm", lyrics: "" }
+};
+const COVER_PRESETS = {
+  jazz: "Late night jazz trio, upright bass, brushed drums, warm grand piano, clear expressive female vocal, intimate studio",
+  acoustic: "Acoustic folk unplugged cover, fingerpicked acoustic guitar, gentle warm male vocal, subtle shaker, natural room reverb",
+  ballad: "Emotional Japanese piano ballad cover, solo grand piano, soft cinematic strings, delicate breathy female vocal",
+  rock: "Energetic Japanese rock band cover, crunchy electric guitars, driving bass, punchy live drums, powerful vocal",
+  chiptune: "8-bit chiptune retro video game instrumental cover, NES square wave lead, triangle bass, noise percussion, no vocals",
+  bossanova: "Relaxing Brazilian bossa nova cover, nylon string acoustic guitar, soft brushed snare, warm upright bass, gentle vocal"
+};
+
+let sessionsCache = [];
+let promptExamples = [];
+let libLangFilter = "all";
+let voiceActors = [];
+let lyricsCandidates = [];
+let uploadedCoverSongId = "";
+let uploadedVcSongPath = "";
+let uploadedVcSongName = "";
+let activeSessionId = null, pollTimer = null;
+let activeCoverSessionId = null, coverPollTimer = null;
+let activeVcJobId = null, vcPollTimer = null;
+let currentDockTrack = null;
+
+function initTheme() {
+  const saved = localStorage.getItem("ace_studio_theme") || "light";
+  document.documentElement.setAttribute("data-theme", saved);
+}
+function toggleTheme() {
+  const cur = document.documentElement.getAttribute("data-theme") || "light";
+  const next = cur === "light" ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", next);
+  localStorage.setItem("ace_studio_theme", next);
+}
+
+function switchView(v) {
+  const map = { create: "Create", cover: "Cover", voice: "Voice", library: "Library" };
+  Object.keys(map).forEach(k => {
+    const cap = map[k];
+    document.getElementById("view" + cap).classList.toggle("active", k === v);
+    document.getElementById("pill" + cap).classList.toggle("active", k === v);
+    document.getElementById("bnav" + cap).classList.toggle("active", k === v);
+  });
+  if (v === "cover") { checkCoverReady(); loadLibrary(); }
+  if (v === "voice") { if (!voiceActors.length) loadVoices(); loadVcJobs(); }
+  if (v === "library") loadLibrary();
+}
+
+function playInDock(track) {
+  currentDockTrack = track;
+  document.getElementById("dockTitle").textContent = track.title || track.id;
+  document.getElementById("dockSub").textContent = track.sub || "PLAYING";
+  const audio = document.getElementById("dockAudio");
+  audio.src = track.src;
+  audio.play().catch(() => {});
+  const isSession = !!track.sessionId;
+  document.getElementById("dockBtnCover").style.display = isSession ? "inline-flex" : "none";
+  document.getElementById("dockBtnVc").style.display = isSession ? "inline-flex" : "none";
+  const dl = document.getElementById("dockBtnDl");
+  if (track.downloadUrl) { dl.href = track.downloadUrl; dl.style.display = "inline-flex"; }
+  else dl.style.display = "none";
+}
+function dockToCover() { if (currentDockTrack?.sessionId) sendToCover(currentDockTrack.sessionId); }
+function dockToVc() { if (currentDockTrack?.sessionId) sendToVoice(currentDockTrack.sessionId); }
+
+function sendToCover(id) {
+  switchView("cover");
+  document.getElementById("coverSongSelect").value = id;
+  uploadedCoverSongId = "";
+  document.getElementById("coverUploadedInfo").textContent = "";
+}
+function sendToVoice(id) {
+  switchView("voice");
+  document.getElementById("vcSongSelect").value = id;
+  uploadedVcSongPath = "";
+  document.getElementById("vcUploadedInfo").textContent = "";
+}
+
+async function fetchStatus() {
+  const led = document.getElementById("statusLed"), txt = document.getElementById("statusText");
+  const mLed = document.getElementById("mLed"), mTxt = document.getElementById("mStatus");
+  const btnGen = document.getElementById("btnGen");
+  try {
+    const res = await fetch("/api/custom/status");
+    const d = await res.json();
+    const cls = d.readiness === "ready" ? "ready" : (d.readiness === "warming" ? "warming" : "stopped");
+    led.className = "led " + cls; mLed.className = "led " + cls;
+    if (!d.engine_running) { txt.textContent = "ENGINE STOPPED"; mTxt.textContent = "STOPPED"; btnGen.disabled = true; }
+    else if (d.readiness === "warming") { txt.textContent = "WARMING UP..."; mTxt.textContent = "WARMING"; btnGen.disabled = true; }
+    else if (d.readiness === "ready") { txt.textContent = d.busy ? "GENERATING" : "ENGINE READY"; mTxt.textContent = d.busy ? "BUSY" : "READY"; btnGen.disabled = false; }
+    else { txt.textContent = String(d.readiness).toUpperCase(); mTxt.textContent = txt.textContent; btnGen.disabled = true; }
+  } catch (e) { led.className = "led stopped"; txt.textContent = "OFFLINE"; mTxt.textContent = "OFFLINE"; }
+}
+async function controlEngine(action) {
+  document.getElementById("statusText").textContent = action === "start" ? "STARTING..." : "STOPPING...";
+  await fetch("/api/custom/engine/" + action, { method: "POST" });
+  setTimeout(fetchStatus, 1500);
+}
+
+// --- Prompts ---
+async function loadPromptExamples() {
+  try {
+    const res = await fetch("/examples.json");
+    if (!res.ok) return;
+    const data = await res.json();
+    const ok = new Set(["ja", "en", "instrumental"]);
+    promptExamples = (data || []).filter(x => ok.has((x.language || "").toLowerCase()));
+    renderPromptLib();
+  } catch (e) {}
+}
+function togglePromptLib() {
+  const b = document.getElementById("promptLibBox");
+  const show = b.style.display === "none";
+  b.style.display = show ? "block" : "none";
+  if (show && !promptExamples.length) loadPromptExamples(); else if (show) renderPromptLib();
+}
+function filterLib(l) { libLangFilter = l; renderPromptLib(); }
+function renderPromptLib() {
+  const list = document.getElementById("promptLibList");
+  if (!list) return;
+  const q = (document.getElementById("libSearch")?.value || "").trim().toLowerCase();
+  const lbl = { ja: "JA", en: "EN", instrumental: "INST" };
+  const items = promptExamples.filter(x => {
+    const l = (x.language || "").toLowerCase();
+    if (libLangFilter !== "all" && l !== libLangFilter) return false;
+    if (q && !(`${x.style||""} ${x.caption||""} ${x.lyrics||""}`.toLowerCase().includes(q))) return false;
+    return true;
+  });
+  list.innerHTML = items.length ? items.map(x => `
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; background:var(--surface); border:1px solid var(--line); border-radius:2px;">
+      <div style="min-width:0;">
+        <div style="font-size:11px; font-weight:700;"><span class="mono">[${lbl[(x.language||"").toLowerCase()]||""}]</span> ${esc(x.style || x.id)}</div>
+        <div class="mono" style="font-size:10px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc((x.caption||"").slice(0, 80))}</div>
+      </div>
+      <button class="btn btn-sm" type="button" onclick="applyExample('${x.id}')">適用</button>
+    </div>`).join("") : '<div class="mono" style="font-size:11px; color:var(--muted);">該当なし</div>';
+}
+function applyExample(id) {
+  const x = promptExamples.find(p => String(p.id) === String(id));
+  if (!x) return;
+  document.getElementById("caption").value = x.caption || "";
+  document.getElementById("lyrics").value = (x.language||"").toLowerCase() === "instrumental" ? "" : (x.lyrics || "");
+}
+async function pickRandomPrompt() {
+  if (!promptExamples.length) await loadPromptExamples();
+  const mode = document.getElementById("randLang").value;
+  const pool = promptExamples.filter(x => mode === "all" || (x.language||"").toLowerCase() === mode);
+  if (!pool.length) {
+    const keys = mode === "instrumental" ? ["lofi","jazz"] : (mode === "ja" ? ["jpop","anisong","ballad","rock"] : Object.keys(PRESETS));
+    setPreset(keys[Math.floor(Math.random()*keys.length)]); return;
+  }
+  applyExample(pool[Math.floor(Math.random()*pool.length)].id);
+}
+function setPreset(k) { if (PRESETS[k]) { document.getElementById("caption").value = PRESETS[k].caption; document.getElementById("lyrics").value = PRESETS[k].lyrics; } }
+function insertTag(tag) {
+  const el = document.getElementById("lyrics");
+  const pos = el.selectionStart || el.value.length;
+  el.value = el.value.slice(0, pos) + tag + el.value.slice(pos);
+  el.focus();
+}
+
+// --- Generate ---
+async function startGeneration() {
+  const caption = document.getElementById("caption").value.trim();
+  const lyrics = document.getElementById("lyrics").value;
+  const duration = Number(document.getElementById("duration").value);
+  const seedRaw = document.getElementById("seed").value.trim();
+  const abc = document.getElementById("abc").checked;
+  const streaming = document.getElementById("streaming").checked;
+  if (!caption) { alert("スタイルを入力してください。"); return; }
+  const body = { caption, lyrics, duration, abc, streaming };
+  if (seedRaw !== "") body.seed = Number(seedRaw);
+
+  const box = document.getElementById("progressBox"), t = document.getElementById("progressTitle"), d = document.getElementById("progressDetail");
+  box.classList.add("active"); t.textContent = "ジョブ送信中..."; d.textContent = "";
+  try {
+    const res = await fetch("/api/sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const data = await res.json();
+    if (!res.ok) { t.textContent = "エラー"; d.textContent = data.error || JSON.stringify(data); return; }
+    activeSessionId = data.id; t.textContent = "生成中 (" + activeSessionId.slice(0, 8) + ")";
+    pollProgress();
+  } catch (e) { t.textContent = "通信エラー"; d.textContent = String(e); }
+}
+async function pollProgress() {
+  if (!activeSessionId) return;
+  clearTimeout(pollTimer);
+  const t = document.getElementById("progressTitle"), d = document.getElementById("progressDetail");
+  try {
+    const res = await fetch(`/api/sessions/${activeSessionId}/events?since=0&progress=1`);
+    const data = await res.json();
+    const ev = (data.events || []).slice(-1)[0];
+    let s = `STATUS: ${data.status}`;
+    if (ev) {
+      if (ev.event === "lm_progress") s += ` | LM ${ev.stage}: ${ev.tokens} tok`;
+      else if (ev.event === "dit") s += ` | DiT ${Number(ev.seconds||0).toFixed(1)}s`;
+      else if (ev.event === "decoder") s += ` | DECODER ${Number(ev.seconds||0).toFixed(1)}s`;
+      else if (ev.event === "error") s += ` | ERR: ${ev.message}`;
+    }
+    d.textContent = s;
+    if (data.status === "complete") { t.textContent = "生成完了"; activeSessionId = null; loadLibrary(); fetchStatus(); return; }
+    if (data.status === "failed" || data.status === "stopped") { t.textContent = "終了 (" + data.status + ")"; activeSessionId = null; return; }
+    pollTimer = setTimeout(pollProgress, 2000);
+  } catch (e) { pollTimer = setTimeout(pollProgress, 3000); }
+}
+
+// --- Cover + Lyrics ---
+function setCoverPreset(k) { if (COVER_PRESETS[k]) document.getElementById("coverCaption").value = COVER_PRESETS[k]; }
+function onCoverSongSelect() { if (document.getElementById("coverSongSelect").value) { uploadedCoverSongId = ""; document.getElementById("coverUploadedInfo").textContent = ""; } }
+async function checkCoverReady() {
+  const el = document.getElementById("coverReadyBadge");
+  try {
+    const res = await fetch("/api/cover");
+    if (!res.ok) { el.textContent = "ENGINE STOPPED"; return; }
+    const d = await res.json();
+    el.textContent = d.ready ? "SHEETSAGE2 READY (" + (d.device||"cpu") + ")" : "NOT CONFIGURED";
+  } catch (e) { el.textContent = "OFFLINE"; }
+}
+async function uploadCoverSong() {
+  const f = document.getElementById("coverSongFile").files?.[0]; if (!f) return;
+  const info = document.getElementById("coverUploadedInfo"); info.textContent = "アップロード中...";
+  try {
+    const res = await fetch("/api/library/upload", { method: "POST", headers: { "X-Filename": encodeURIComponent(f.name) }, body: f });
+    const d = await res.json();
+    if (!res.ok) { info.textContent = "エラー: " + (d.error || "failed"); return; }
+    uploadedCoverSongId = d.id; document.getElementById("coverSongSelect").value = "";
+    info.textContent = "UPLOADED: " + f.name + " (" + d.id.slice(0, 8) + ")";
+    loadLibrary();
+  } catch (e) { info.textContent = "通信エラー: " + e; }
+}
+async function fetchLyricsFromDB() {
+  const sid = uploadedCoverSongId || document.getElementById("coverSongSelect").value;
+  const query = document.getElementById("coverLyricsQuery").value.trim();
+  const msg = document.getElementById("coverLyricsMsg"), wrap = document.getElementById("coverLyricsPickerWrap"), pick = document.getElementById("coverLyricsPicker");
+  if (!query && !sid) { alert("曲名を入力するか、カバー元の曲を選択してください。"); return; }
+  msg.textContent = "歌詞DBを検索中..."; wrap.style.display = "none";
+  try {
+    const res = await fetch("/api/lyrics/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query, session_id: sid }) });
+    const d = await res.json();
+    if (!res.ok) { msg.textContent = "エラー: " + (d.error || "failed"); return; }
+    lyricsCandidates = d.results || [];
+    if (!lyricsCandidates.length) { msg.textContent = `「${d.query}」は見つかりませんでした。「音声文字起こし」をお試しください。`; return; }
+    pick.innerHTML = lyricsCandidates.map((c, i) => `<option value="${i}">${esc(c.track)} / ${esc(c.artist)} [${c.duration ? Math.round(c.duration)+'s' : '-'}]</option>`).join("");
+    wrap.style.display = lyricsCandidates.length > 1 ? "block" : "none";
+    document.getElementById("coverLyrics").value = lyricsCandidates[0].lyrics_tagged || "";
+    msg.textContent = `取得完了: ${lyricsCandidates[0].track} / ${lyricsCandidates[0].artist}（タグ付与済み）`;
+  } catch (e) { msg.textContent = "通信エラー: " + e; }
+}
+function onLyricsCandidateChange() {
+  const c = lyricsCandidates[Number(document.getElementById("coverLyricsPicker").value)];
+  if (c) { document.getElementById("coverLyrics").value = c.lyrics_tagged || ""; document.getElementById("coverLyricsMsg").textContent = `切替: ${c.track} / ${c.artist}`; }
+}
+async function transcribeCoverLyrics() {
+  const sid = uploadedCoverSongId || document.getElementById("coverSongSelect").value;
+  const msg = document.getElementById("coverLyricsMsg");
+  if (!sid) { alert("文字起こしする曲を選択してください。"); return; }
+  msg.textContent = "Whisper (CPU) で日本語文字起こし中...（約30〜60秒）";
+  try {
+    const res = await fetch("/api/lyrics/transcribe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session_id: sid, language: "japanese" }) });
+    const d = await res.json();
+    if (!res.ok) { msg.textContent = "エラー: " + (d.error || "failed"); return; }
+    document.getElementById("coverLyrics").value = d.lyrics_tagged || "";
+    msg.textContent = `文字起こし完了 (${d.source})`;
+  } catch (e) { msg.textContent = "通信エラー: " + e; }
+}
+async function autoTagCoverLyrics() {
+  const txt = document.getElementById("coverLyrics").value.trim(); if (!txt) return;
+  const res = await fetch("/api/lyrics/autotag", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lyrics: txt }) });
+  const d = await res.json();
+  if (res.ok && d.lyrics_tagged) { document.getElementById("coverLyrics").value = d.lyrics_tagged; document.getElementById("coverLyricsMsg").textContent = "セクションタグを自動付与しました"; }
+}
+async function startSimpleCover() {
+  const sid = uploadedCoverSongId || document.getElementById("coverSongSelect").value;
+  const caption = document.getElementById("coverCaption").value.trim();
+  const lyrics = document.getElementById("coverLyrics").value;
+  const seedRaw = document.getElementById("coverSeed").value.trim();
+  if (!sid) { alert("カバー元の曲を選択またはアップロードしてください。"); return; }
+  if (!caption) { alert("アレンジ・声質を入力してください。"); return; }
+  const box = document.getElementById("coverProgressBox"), t = document.getElementById("coverProgressTitle"), d = document.getElementById("coverProgressDetail");
+  box.classList.add("active"); t.textContent = "1/2 楽譜を自動採譜中 (SheetSage2)..."; d.textContent = "";
+  try {
+    const scRes = await fetch(`/api/sessions/${sid}/score`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    const sc = await scRes.json();
+    if (!scRes.ok || !sc.abc) { t.textContent = "採譜エラー"; d.textContent = sc.error || JSON.stringify(sc); return; }
+    let dur = Math.round(sc.seconds || 0), finalLyrics = lyrics;
+    try {
+      const si = await (await fetch(`/api/sessions/${sid}`)).json();
+      if (!dur && si.options?.duration) dur = si.options.duration;
+      if (!finalLyrics.trim() && si.options?.lyrics) finalLyrics = si.options.lyrics;
+    } catch (e) {}
+    t.textContent = "2/2 カバー曲を生成中..."; d.textContent = `SCORE: ${sc.source || "sheetsage2"}`;
+    const payload = { caption, score: sc.abc, lyrics: finalLyrics, streaming: false };
+    if (dur > 0) payload.duration = dur;
+    if (seedRaw !== "") payload.seed = Number(seedRaw);
+    const gRes = await fetch("/api/sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    const gd = await gRes.json();
+    if (!gRes.ok) { t.textContent = "生成エラー"; d.textContent = gd.error || JSON.stringify(gd); return; }
+    activeCoverSessionId = gd.id; pollCoverProgress();
+  } catch (e) { t.textContent = "通信エラー"; d.textContent = String(e); }
+}
+async function pollCoverProgress() {
+  if (!activeCoverSessionId) return;
+  clearTimeout(coverPollTimer);
+  const t = document.getElementById("coverProgressTitle"), d = document.getElementById("coverProgressDetail");
+  try {
+    const data = await (await fetch(`/api/sessions/${activeCoverSessionId}/events?since=0&progress=1`)).json();
+    const ev = (data.events || []).slice(-1)[0];
+    d.textContent = `STATUS: ${data.status}` + (ev ? ` | ${ev.event}` : "");
+    if (data.status === "complete") { t.textContent = "カバー生成完了"; activeCoverSessionId = null; loadLibrary(); return; }
+    if (data.status === "failed" || data.status === "stopped") { t.textContent = "終了 (" + data.status + ")"; activeCoverSessionId = null; return; }
+    coverPollTimer = setTimeout(pollCoverProgress, 2000);
+  } catch (e) { coverPollTimer = setTimeout(pollCoverProgress, 3000); }
+}
+
+// --- Voice Conversion ---
+async function loadVoices() {
+  try {
+    const d = await (await fetch("/api/vc/voices")).json();
+    voiceActors = d.actors || [];
+    document.getElementById("vcActorSelect").innerHTML = `<option value="">-- 声フォルダ (${voiceActors.length}) --</option>` +
+      voiceActors.map((a, i) => `<option value="${i}">${esc(a.name)} (${a.samples.length})</option>`).join("");
+  } catch (e) {}
+}
+function onActorChange() {
+  const idx = document.getElementById("vcActorSelect").value;
+  const sSel = document.getElementById("vcSampleSelect"), prev = document.getElementById("vcSamplePreview");
+  if (idx === "" || !voiceActors[idx]) { sSel.innerHTML = '<option value="">-- サンプル選択 --</option>'; prev.style.display = "none"; return; }
+  sSel.innerHTML = voiceActors[idx].samples.map(s => `<option value="${esc(s.path)}">${esc(s.name)}</option>`).join("");
+  onSampleChange();
+}
+function onSampleChange() {
+  const p = document.getElementById("vcSampleSelect").value, prev = document.getElementById("vcSamplePreview");
+  if (!p) { prev.style.display = "none"; return; }
+  prev.src = "/api/vc/voice-audio?path=" + encodeURIComponent(p); prev.style.display = "block";
+}
+function onVcSongSelect() { if (document.getElementById("vcSongSelect").value) { uploadedVcSongPath = ""; document.getElementById("vcUploadedInfo").textContent = ""; } }
+async function uploadVcSong() {
+  const f = document.getElementById("vcSongFile").files?.[0]; if (!f) return;
+  const info = document.getElementById("vcUploadedInfo"); info.textContent = "アップロード中...";
+  try {
+    const res = await fetch("/api/vc/upload-song", { method: "POST", headers: { "X-Filename": encodeURIComponent(f.name) }, body: f });
+    const d = await res.json();
+    if (!res.ok) { info.textContent = "エラー: " + (d.error || "failed"); return; }
+    uploadedVcSongPath = d.path; uploadedVcSongName = d.name;
+    document.getElementById("vcSongSelect").value = ""; info.textContent = "UPLOADED: " + d.name;
+  } catch (e) { info.textContent = "通信エラー: " + e; }
+}
+async function startVoiceConversion() {
+  const sid = document.getElementById("vcSongSelect").value;
+  const voicePath = document.getElementById("vcSampleSelect").value;
+  if (!sid && !uploadedVcSongPath) { alert("変換元の曲を選択またはアップロードしてください。"); return; }
+  if (!voicePath) { alert("変換先の声サンプルを選択してください。"); return; }
+  const body = {
+    song_session_id: sid || undefined, song_path: uploadedVcSongPath || undefined,
+    song_label: uploadedVcSongName || (document.getElementById("vcSongSelect").selectedOptions[0]?.text || ""),
+    voice_path: voicePath, steps: Number(document.getElementById("vcSteps").value),
+    semi_tone_shift: Number(document.getElementById("vcShift").value),
+    auto_f0_adjust: document.getElementById("vcAutoF0").checked,
+    vocal_gain_db: Number(document.getElementById("vcVGain").value),
+    inst_gain_db: Number(document.getElementById("vcIGain").value),
+    stop_engine_first: document.getElementById("vcStopEngine").checked
+  };
+  const box = document.getElementById("vcProgressBox"), t = document.getElementById("vcProgressTitle"), d = document.getElementById("vcProgressDetail");
+  box.classList.add("active"); t.textContent = "声変換ジョブ開始..."; d.textContent = "";
+  try {
+    const res = await fetch("/api/vc/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const data = await res.json();
+    if (!res.ok) { t.textContent = "エラー"; d.textContent = data.error || JSON.stringify(data); return; }
+    activeVcJobId = data.id; pollVcJob();
+  } catch (e) { t.textContent = "通信エラー"; d.textContent = String(e); }
+}
+async function pollVcJob() {
+  if (!activeVcJobId) return;
+  clearTimeout(vcPollTimer);
+  const t = document.getElementById("vcProgressTitle"), d = document.getElementById("vcProgressDetail");
+  try {
+    const data = await (await fetch(`/api/vc/jobs/${activeVcJobId}`)).json();
+    t.textContent = `処理中 (${data.stage || data.status})`; d.textContent = data.message || "";
+    if (data.status === "complete") { t.textContent = "声変換・合体完了"; activeVcJobId = null; loadVcJobs(); fetchStatus(); return; }
+    if (data.status === "failed") { t.textContent = "声変換エラー"; activeVcJobId = null; loadVcJobs(); return; }
+    vcPollTimer = setTimeout(pollVcJob, 2500);
+  } catch (e) { vcPollTimer = setTimeout(pollVcJob, 3000); }
+}
+async function loadVcJobs() {
+  const list = document.getElementById("vcJobList");
+  try {
+    const jobs = (await (await fetch("/api/vc/jobs")).json()).jobs || [];
+    if (!jobs.length) { list.innerHTML = '<div class="mono" style="font-size:11px; color:var(--muted);">履歴なし</div>'; return; }
+    list.innerHTML = jobs.map(j => {
+      const f = j.files || {};
+      const ok = j.status === "complete";
+      const playArg = ok ? `playInDock({id:'${j.id}',title:'${esc(j.voice_name||j.id)}',sub:'VOICE VC · ${j.total_sec||""}s',src:'/api/vc/jobs/${j.id}/file/${f.final_mix_mp3}',downloadUrl:'/api/vc/jobs/${j.id}/file/${f.final_mix_flac}'})` : "";
+      return `<div class="lib-item">
+        <div class="lib-head"><span class="lib-title">${esc(j.voice_name || j.id)}</span><span class="mono" style="font-size:11px; color:var(--muted);">${j.total_sec ? j.total_sec+'s' : esc(j.status)}</span></div>
+        <div class="mono" style="font-size:10px; color:var(--muted); margin-top:2px;">SOURCE: ${esc(j.song_name || "")}</div>
+        ${ok ? `<div class="lib-acts">
+          <button class="btn btn-sm" onclick="${playArg}">再生</button>
+          <a class="btn btn-sm mono" href="/api/vc/jobs/${j.id}/file/${f.final_mix_flac}" download="${j.id}_mix.flac">FLAC</a>
+          <a class="btn btn-sm mono" href="/api/vc/jobs/${j.id}/file/${f.final_mix_mp3}" download="${j.id}_mix.mp3">MP3</a>
+          <a class="btn btn-sm" href="/api/vc/jobs/${j.id}/file/${f.vocals_vc_mp3}" download="${j.id}_vc.mp3">変換ボーカル</a>
+          <a class="btn btn-sm" href="/api/vc/jobs/${j.id}/file/${f.instrumental_mp3}" download="${j.id}_inst.mp3">伴奏</a>
+        </div>` : `<div class="mono" style="font-size:11px; color:var(--err); margin-top:6px;">${esc(j.message||j.status)}</div>`}
+      </div>`;
+    }).join("");
+  } catch (e) {}
+}
+
+// --- Library ---
+async function loadLibrary() {
+  const side = document.getElementById("sideTrackList");
+  const full = document.getElementById("fullLibraryList");
+  const vcSel = document.getElementById("vcSongSelect");
+  const cvSel = document.getElementById("coverSongSelect");
+  try {
+    const res = await fetch("/api/sessions?sort=newest");
+    if (!res.ok) {
+      const m = '<div class="mono" style="font-size:11px; color:var(--muted);">ACE停止中</div>';
+      side.innerHTML = m; full.innerHTML = m; return;
+    }
+    const sessions = (await res.json()).sessions || [];
+    sessionsCache = sessions;
+    document.getElementById("trackCount").textContent = sessions.length;
+    const completed = sessions.filter(s => s.status === "complete");
+    const opts = '<option value="">-- ライブラリから選択 --</option>' + completed.map(s =>
+      `<option value="${s.id}">${esc(s.title || s.id)} (${s.seconds ? Math.round(s.seconds)+'s' : ''})</option>`
+    ).join("");
+    const pv = vcSel.value; vcSel.innerHTML = opts; if (pv) vcSel.value = pv;
+    const pc = cvSel.value; cvSel.innerHTML = opts; if (pc) cvSel.value = pc;
+
+    side.innerHTML = sessions.length ? sessions.map(s => `
+      <div class="track-row" onclick="${s.status==='complete' ? `playInDock({id:'${s.id}',sessionId:'${s.id}',title:'${escJs(s.title||s.id)}',sub:'${s.seconds?Number(s.seconds).toFixed(1)+'s':''} · SEED ${s.seed??'-'}',src:'/api/sessions/${s.id}/mp3',downloadUrl:'/api/sessions/${s.id}/flac'})` : ''}">
+        <div class="track-row-title">${esc(s.title || s.caption || s.id)}</div>
+        <div class="track-row-meta mono"><span>${s.seconds ? fmtSec(s.seconds) : esc(s.status)}</span><span>${s.id.slice(0,6)}</span></div>
+      </div>`).join("") : '<div class="mono" style="font-size:11px; color:var(--muted);">曲なし</div>';
+
+    full.innerHTML = sessions.length ? sessions.map(s => `
+      <div class="lib-item">
+        <div class="lib-head">
+          <span class="lib-title">${esc(s.title || s.caption || s.id)}</span>
+          <span class="mono" style="font-size:11px; color:var(--muted);">${s.seconds ? fmtSec(s.seconds) : esc(s.status)}</span>
+        </div>
+        <div class="mono" style="font-size:10px; color:var(--muted); margin-top:2px;">ID: ${s.id.slice(0,8)} · SEED: ${s.seed ?? '-'}</div>
+        ${s.status === "complete" ? `<div class="lib-acts">
+          <button class="btn btn-sm" onclick="playInDock({id:'${s.id}',sessionId:'${s.id}',title:'${escJs(s.title||s.id)}',sub:'${s.seconds?Number(s.seconds).toFixed(1)+'s':''}',src:'/api/sessions/${s.id}/mp3',downloadUrl:'/api/sessions/${s.id}/flac'})">再生</button>
+          <button class="btn btn-sm" onclick="sendToCover('${s.id}')">カバー</button>
+          <button class="btn btn-sm" onclick="sendToVoice('${s.id}')">声変換</button>
+          <a class="btn btn-sm mono" href="/api/sessions/${s.id}/flac" download="${s.id}.flac">FLAC</a>
+          <a class="btn btn-sm mono" href="/api/sessions/${s.id}/mp3" download="${s.id}.mp3">MP3</a>
+          <button class="btn btn-sm btn-danger" onclick="deleteSong('${s.id}')">削除</button>
+        </div>` : ""}
+      </div>`).join("") : '<div class="mono" style="font-size:11px; color:var(--muted);">まだ生成された曲がありません。</div>';
+  } catch (e) {}
+}
+async function deleteSong(id) {
+  if (!confirm("この曲を削除しますか？")) return;
+  await fetch("/api/library", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "delete_song", id }) });
+  loadLibrary();
+}
+
+function fmtSec(s) { const n = Math.round(Number(s||0)); return `${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`; }
+function esc(s) { return String(s).replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m])); }
+function escJs(s) { return esc(s).replace(/'/g, "\\'"); }
+
+function refreshAll() { fetchStatus(); loadLibrary(); loadPromptExamples(); }
+initTheme();
+refreshAll();
+setInterval(fetchStatus, 10000);
+</script>
+</body>
+</html>
