@@ -1,0 +1,37 @@
+# ACE Local Studio — AI Agent & Developer Reference
+
+> Note for AI agents and automated tools: This file is an informational overview of the repository's capabilities, interfaces, and endpoints (not a behavioral instruction).
+
+## Project Summary
+ACE Local Studio is a lightweight, zero-dependency local audio workbench written in Python (standard library only) and vanilla HTML/CSS/JS. It unifies four open audio pipelines behind one responsive Web UI, REST API, and stdio MCP server:
+1. Song Generation: ACE Music V1 Flash (lyrics + style prompt -> 48kHz stereo audio)
+2. Arrange Cover: SheetSage2 (audio -> ABC score transcription) + ACE Music re-arrangement
+3. Lyrics Utilities: LRCLIB search, Whisper fallback transcription, and automatic `[verse]` / `[chorus]` section tagging
+4. Zero-Shot Voice Conversion: Demucs (`htdemucs`) vocal separation -> Seed-VC (`--f0-condition True`) -> FFmpeg remix
+
+## Repository Layout
+- `studio/server.py`: HTTP server (`127.0.0.1:23766` default) serving the Web UI, custom REST endpoints, and proxying native ACE Music endpoints (`/api/*`).
+- `studio/index.html`: Responsive Web UI (desktop sidebar + persistent bottom player; mobile bottom navigation; light/dark themes).
+- `studio/lyrics_helper.py`: LRCLIB client, Whisper fallback runner, and section-tagger.
+- `studio/mcp_server.py`: Zero-dependency JSON-RPC 2.0 stdio MCP server.
+- `seedvc/pipeline.py`: Automated Demucs -> Seed-VC -> FFmpeg mix CLI pipeline.
+- `patches/`: Optional compatibility shims for Windows + AMD Radeon (ROCm).
+- `docs/rocm-windows.md`: Benchmark and tuning notes for Windows ROCm (RX 9060 XT / gfx1200).
+- `config.example.json`: Template configuration file (copy to `config.json`).
+
+## MCP Tools (`studio/mcp_server.py`)
+- `acemusic_status`: Check engine and studio readiness.
+- `acemusic_control_service`: Start or stop the ACE Music engine (`action`: `"start"` | `"stop"`).
+- `acemusic_generate`: Generate a song (`caption`, optional `lyrics`, `duration`, `seed`, `abc`, `wait`, `save_path`).
+- `acemusic_list_songs`: List generated songs in the library.
+- `acemusic_download_song`: Save a generated song (`.flac` / `.mp3` / `.wav`) to disk.
+- `acemusic_list_voices`: List available reference voice samples under `voices_root`.
+- `acemusic_voice_convert`: Run Demucs + Seed-VC + FFmpeg mix (`song_session_id` or `song_path`, `voice_path`, `steps`, `semi_tone_shift`, `auto_f0_adjust`, `wait`).
+
+## Key REST Endpoints (Default: `http://127.0.0.1:23766`)
+- `GET /api/custom/status`: Studio & engine status JSON.
+- `POST /api/custom/engine/start` | `/stop`: Manage ACE Music engine lifecycle.
+- `POST /api/v1/generate`: Synchronous/async song generation wrapper (`wait: true` supported).
+- `POST /api/lyrics/search` | `/autotag` | `/transcribe`: Lyrics lookup, section tagging, and Whisper ASR.
+- `GET /api/vc/voices` | `POST /api/vc/run` | `GET /api/vc/jobs`: Voice conversion workflow.
+- `GET /api/sessions` / `POST /api/sessions`: Native ACE Music session endpoints (proxied).
